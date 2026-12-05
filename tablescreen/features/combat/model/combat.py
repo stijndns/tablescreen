@@ -134,6 +134,43 @@ class Combat:
         """Return only active (non-pending, non-left) combatants in initiative order."""
         return [c for c in self._order() if c.is_in_combat()]
 
+    def _turn_holder(self) -> Optional[Combatant]:
+        """Whose turn it is; None when not active or the index points past the
+        end (review item 3)."""
+        order = self._in_combat_order()
+        return order[self.turn_index] if self.active and self.turn_index < len(order) else None
+
+    def _keep_turn(self, holder: Optional[Combatant]) -> None:
+        """After the order changed mid-round: the turn stays with whoever had it
+        (turn_index is a position, and someone may have moved in before them)."""
+        if holder is not None and holder.is_in_combat():
+            self.turn_index = self._in_combat_order().index(holder)
+
+    def join_now(self, name: str) -> str:
+        """A pending combatant (added during combat) enters the turn order now
+        instead of at the start of the next round: they act this round if their
+        initiative is still to come, otherwise from the next round on. Raises
+        ValueError with the reason."""
+        if not self.active:
+            raise ValueError("Combat hasn't started: everyone joins at the start.")
+        c = self.get(name)
+        if c is None:
+            raise ValueError(f"No combatant named '{name}'.")
+        if c.left_combat:
+            raise ValueError(f"{c.name} has left the combat.")
+        if not c.pending:
+            raise ValueError(f"{c.name} is already in the turn order.")
+        if c.initiative is None:
+            raise ValueError(f"{c.name} has no initiative yet: enter it with"
+                             f" 'combat initiative' first.")
+        holder = self._turn_holder()
+        c.pending = False
+        self._keep_turn(holder)
+        if holder is None or self._in_combat_order().index(c) > self.turn_index:
+            return f"{c.name} joins this round (initiative {c.initiative})."
+        return (f"{c.name} joins the turn order; initiative {c.initiative} has passed"
+                f" this round, so their first turn is in round {self.round + 1}.")
+
     def next_turn(self) -> str:
         if not self.active:
             return "[!] Combat is not active. Use 'combat start'."
@@ -188,10 +225,12 @@ class Combat:
         combatants_at_init = [c for c in self.combatants if c.initiative == initiative]
         if set(n.lower() for n in names) != set(c.name.lower() for c in combatants_at_init):
             return "[!] Name list does not match combatants at that initiative value."
+        holder = self._turn_holder()
         for tiebreaker, name_idx in enumerate(ranks):
             c = self.get(names[name_idx - 1])
             if c:
                 c.tiebreaker = tiebreaker
+        self._keep_turn(holder)
         return f"Tiebreaker order set for initiative {initiative}."
 
     def end(self) -> str:
