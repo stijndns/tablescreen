@@ -32,7 +32,7 @@ An initiative that isn't known yet can be entered as `?`: `combat add Aria ? pc 
 
 Combat never starts with an initiative missing. `combat start` then waits for them instead: the shell lists who is missing, and `combat initiative <name> <value>` enters each value. When the last one is in, combat starts by itself. Ties are still the game master's: the shell asks for their order as usual. If the last value didn't come from the console (a player entered it in the webapp), the shell names the ties and `combat start` sets their order and begins. `combat start` again lists who is still missing; `combat end` stops waiting and keeps the roster.
 
-`combat initiative <name> <value>` also corrects an initiative. Before combat, that is always possible. During combat, a change is only accepted at the start of a round, while its first combatant is active, so the turn order never changes in the middle of a round. If the change gives the round a different first combatant, that combatant's turn starts. A combatant added during combat with `?` can get their initiative at any time and joins at the start of the next round once it is in.
+`combat initiative <name> <value>` also corrects an initiative. Before combat, that is always possible. During combat, a change is only accepted at the start of a round, while its first combatant is active, so the turn order never changes in the middle of a round. If the change gives the round a different first combatant, that combatant's turn starts. A combatant added during combat with `?` can get their initiative at any time and joins at the start of the next round once it is in, or this round with `combat join <name>`.
 
 `combat ties` sets the order of all tied initiatives again, for example after a tie the shell couldn't ask about.
 
@@ -40,13 +40,26 @@ Combat never starts with an initiative missing. `combat start` then waits for th
 
 `combat end` clears the encounter; `combat new` clears the roster to prepare a new one. Both ask for confirmation when the combat log has unsaved entries.
 
+### Joining the current round
+
+A combatant added during combat normally waits for the next round. Adding `now` at the end lets them join the turn order at once:
+
+```
+combat add Wolf 12 monster 11 now
+combat add Wolf 12 monster 11 4 now      (with current hit points)
+```
+
+`combat join <name>` does the same for a combatant who is already pending, for example one from `combat import`, or one added with `?` whose initiative has since been entered.
+
+They take their place by initiative. If their initiative is still to come this round, they act this round. If it has already passed, they are in the order straight away but act from the next round on, as in the rules. The turn stays with whoever has it. An initiative tie is asked first, as with any `combat add`. Monsters stay hidden on the player screen until their first turn. `now` needs an initiative (not `?`), and before combat starts it changes nothing, because everyone joins at the start.
+
 ## What the players see
 
 Combatants are listed in initiative order with the active one highlighted. As many rows are shown per page as fit in the window: the size of a row follows its text, not the window, so a larger window shows more combatants rather than larger ones.
 
 - Player characters show their exact hit points. NPCs and monsters show a descriptive state instead: Healthy, Bloodied, Wounded, Near Death or Defeated, with a coloured bar.
 - Monsters stay hidden until their first turn. Before that, they are shown greyed out at the bottom of the list, so players cannot read the monsters' initiative from the order.
-- Combatants added during combat are pending: they are shown greyed out and join the turn order at the start of the next round.
+- Combatants added during combat are pending: they are shown greyed out and join the turn order at the start of the next round. To have them join the current round instead, see [Joining the current round](#joining-the-current-round).
 - A combatant removed during combat (`combat remove`) is marked as having left and is skipped. Adding them again later brings them back. Before combat starts, `combat remove` simply deletes the entry.
 - Reactions, legendary actions and conditions are shown under each name.
 - A portrait from `assets/images/combatants` can be added with `combat image <name> <file>`.
@@ -176,7 +189,7 @@ condition list Brann
 Both work before, during and after combat:
 
 - Export writes every combatant except those marked dead (they are listed in the shell). Combatants who left combat are included, since they may only have fled.
-- Import asks for each combatant's initiative; `?` or Enter leaves it to be entered later (see Rolling initiative). During combat, imported combatants join as pending and enter the turn order at the start of the next round; an initiative tie with someone already in the fight is resolved the same way as with `combat add`.
+- Import asks for each combatant's initiative; `?` or Enter leaves it to be entered later (see Rolling initiative). During combat, imported combatants join as pending and enter the turn order at the start of the next round (`combat join <name>` brings one in this round); an initiative tie with someone already in the fight is resolved the same way as with `combat add`.
 - Outside combat, an imported combatant replaces one with the same name. During combat, a name that is already in the fight is skipped instead, so nobody is removed from a running turn order; rename or remove the existing combatant first.
 
 A roster file stores each combatant's name, type, `hp_max`, portrait and resource maxima, plus:
@@ -195,7 +208,8 @@ Everything that happens during combat is recorded in a log. `combat log` prints 
 
 | Command | Description |
 |---|---|
-| `combat add <name> <init> <type> <hp> [current]` | Add a combatant (`pc`, `npc` or `monster`); initiative `?` = entered later |
+| `combat add <name> <init> <type> <hp> [current] [now]` | Add a combatant (`pc`, `npc` or `monster`); initiative `?` = entered later; `now` = during combat, join this round |
+| `combat join <name>` | A pending combatant joins the current round |
 | `combat noreaction` | The next `combat add` gets no Reaction |
 | `combat remove <name>` | Remove a combatant, or mark them as having left during combat |
 | `combat start` | Sort by initiative and start round 1; with initiatives missing, wait for them first |

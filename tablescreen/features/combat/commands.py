@@ -42,6 +42,9 @@ Combat tracker commands:
                                                 init ? = entered later (e.g. by
                                                 the player on the webapp)
   combat add <name> <init> <type> <hp> <cur>  — add with current HP ≠ max
+  combat add … now                            — during combat: join this round
+                                                instead of the next
+  combat join <name>                          — a pending combatant joins this round
   combat initiative <name> <value>            — enter or change an initiative
                                                 (during combat: only at the start
                                                 of a round, or a missing one)
@@ -124,6 +127,8 @@ class CombatCommandsMixin:
 
         elif sub == "add":
             self._cmd_add(rest)
+        elif sub == "join":
+            self._cmd_join(rest)
         elif sub == "start":
             self._cmd_start()
         elif sub == "status" and not rest:
@@ -296,8 +301,11 @@ class CombatCommandsMixin:
         self.hide_combat_view()
 
     def _cmd_add(self, parts: list[str]) -> None:
+        join = len(parts) in (5, 6) and parts[-1].lower() == "now"
+        if join:
+            parts = parts[:-1]
         if len(parts) < 4:
-            print("Usage: combat add <name> <initiative> <type> <hp_max> [hp_current]")
+            print("Usage: combat add <name> <initiative> <type> <hp_max> [hp_current] [now]")
             return
         name = parts[0]
         try:
@@ -312,6 +320,12 @@ class CombatCommandsMixin:
         if ctype not in Type:
             print("[!] type must be one of: pc  npc  monster")
             return
+        if join and initiative is None and self.combat.active:
+            print("[!] 'now' needs an initiative: there is no place in the order for ? yet.")
+            return
+        if join and not self.combat.active:
+            print("[i] Combat hasn't started: 'now' changes nothing, everyone joins at the start.")
+            join = False
 
         add_reaction = not self._next_no_reaction
         self._next_no_reaction = False
@@ -324,14 +338,34 @@ class CombatCommandsMixin:
             print(f"[!] A combatant named '{name}' already exists. "
                   f"Use a unique name, e.g. '{name} (Red)'.")
             return
-        print(f"[+] Added: {combatant.summary()}")
+        if not join:
+            print(f"[+] Added: {combatant.summary()}")
 
         if self.combat.active:
             ties = self.combat.tied_initiatives()
             if initiative is not None and initiative in ties:
                 prompts.resolve_ties_for(self.combat, initiative, ties[initiative])
+            message = self.combat.join_now(combatant.name) if join else ""
+            if join:            # after joining, so the summary isn't [PENDING]
+                print(f"[+] Added: {combatant.summary()}")
+                print(f"[+] {message}")
             self.log.log_entry(f"[combat add] {combatant.summary()}")
+            if join:
+                self.log.log_entry(f"[join] {message}")
             self.refresh_views()
+
+    def _cmd_join(self, parts: list[str]) -> None:
+        if len(parts) != 1:
+            print("Usage: combat join <name>")
+            return
+        try:
+            message = self.combat.join_now(parts[0])
+        except ValueError as exc:
+            print(f"[!] {exc}")
+            return
+        print(f"[+] {message}")
+        self.log.log_entry(f"[join] {message}")
+        self.refresh_views()
 
     def _cmd_remove(self, parts: list[str]) -> None:
         if not parts:
@@ -747,7 +781,7 @@ class CombatCommandsMixin:
         top_subs = ["new", "add", "start", "status", "end", "show", "screen",
                     "noreaction", "reset", "legendary", "action", "log",
                     "export", "import", "image", "remove", "layout", "scale",
-                    "initiative", "ties"]
+                    "initiative", "ties", "join"]
 
         if len(parts) == 1:
             return [s for s in top_subs if s.startswith(text)]
@@ -763,6 +797,16 @@ class CombatCommandsMixin:
 
         if sub in ("remove", "initiative"):
             return self._names(text) if len(parts) == 2 else []
+
+        if sub == "join":
+            if len(parts) != 2:
+                return []
+            return [c.name for c in self.combat.combatants
+                    if c.pending and not c.left_combat
+                    and c.name.lower().startswith(text.lower())]
+
+        if sub == "add":
+            return ["now"] if len(parts) in (6, 7) and "now".startswith(text.lower()) else []
 
         if sub == "status":
             if len(parts) == 2:
