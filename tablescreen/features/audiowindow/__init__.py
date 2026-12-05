@@ -1,5 +1,5 @@
 """
-audiowindow — Display images, play music, and show a puzzle timer.
+audiowindow — Display images, play music, show a puzzle timer and HTML pages.
 
 The original AudioWindowCMD functionality, as a feature. Owns its own image
 state, its views, and an audio player; knows nothing about combat, the
@@ -13,7 +13,8 @@ Threading, which is the thing to preserve when reading this:
     slot, rendering, fullscreen — happens there.
 
 Audio is the exception: pygame does not involve Tk, so the audio commands
-act directly rather than going through the bus.
+act directly rather than going through the bus. HTML pages open in a browser
+from the mainloop, which knows the window's monitor.
 """
 
 from __future__ import annotations
@@ -26,7 +27,9 @@ from PIL import Image
 
 from ...core.completion import tab_completion
 from ...core.feature import FeatureBase, ShellServices
+from ...core.paths import PAGES_DIR
 from .audio import AudioPlayer, AUDIO_EXTENSIONS
+from .page import PAGE_EXTENSIONS, PageWindow, resolve_page
 from .timer import Timer, format_time, parse_duration
 from .view import ImageView
 
@@ -57,11 +60,13 @@ class AudiowindowFeature(FeatureBase):
         self.state: dict = {"image": None, "timer": None}
         self.audio = AudioPlayer()
         self.slot = None
+        self.page: PageWindow | None = None
 
     # ── Build ─────────────────────────────────────────────────────────────
 
     def build(self, services: ShellServices) -> None:
         self.services = services
+        self.page = PageWindow(services.config.get("browser"))
 
         window_name = services.window_name()
         self.slot = services.slot(window_name)
@@ -96,6 +101,10 @@ class AudiowindowFeature(FeatureBase):
             "timer", self._do_timer, self._complete_timer,
             help_text="timer up | down <time> | pause | resume | add <time> | hide | show"
                       " | stop — a timer over the image.")
+        services.register_command(
+            "html", self._do_html, self._complete_html,
+            help_text="html <file> | close — an HTML page from assets/pages,"
+                      " fullscreen in a browser on this window's monitor.")
 
         services.subscribe(self._on_message)
 
@@ -104,6 +113,8 @@ class AudiowindowFeature(FeatureBase):
 
     def shutdown(self) -> None:
         self.audio.shutdown()
+        if self.page is not None:
+            self.page.close()
 
     # ── Commands (executor thread — state and messages only) ──────────────
 
@@ -220,6 +231,22 @@ class AudiowindowFeature(FeatureBase):
             self._set_timer(timer)
             print(f"[+] Timer now at {timer.shown(now)}.")
 
+    def _do_html(self, arg: str) -> None:
+        text = arg.strip()
+        if not text:
+            print(f"[i] Page open: {self.page.name}. 'html close' closes it."
+                  if self.page.is_open() else
+                  "[i] No page open: 'html <file>' opens one from assets/pages.")
+        elif text.lower() == "close":
+            self.services.send(self.name, "page", None)
+        else:
+            try:
+                url = resolve_page(text, PAGES_DIR)
+            except ValueError as exc:
+                print(f"[!] {exc}")
+                return
+            self.services.send(self.name, "page", (url, text))
+
     def _set_timer(self, timer: Timer | None, take_screen: bool = False) -> None:
         self.state["timer"] = timer          # a frozen record, replaced whole
         self.services.send(self.name, "timer", take_screen)
@@ -247,6 +274,12 @@ class AudiowindowFeature(FeatureBase):
             if message.arg:       # a new or re-shown timer takes the screen, like show
                 self.slot.show()
             self.refresh()
+        elif message.command == "page":
+            if message.arg is None:
+                print("[+] Page closed." if self.page.close() else "[i] No page is open.")
+            else:
+                url, name = message.arg
+                print(self.page.open(url, name, window.monitor()))
         elif message.command == "fullscreen":
             monitor = window.fullscreen()
             print(f"[+] Fullscreen on monitor {monitor}")
@@ -276,6 +309,11 @@ class AudiowindowFeature(FeatureBase):
         if len(line[:begidx].split()) != 1:
             return []
         return [w for w in ("up", "down", *TIMER_VERBS) if w.startswith(text)]
+
+    def _complete_html(self, text, line, begidx, endidx) -> list[str]:
+        closing = ["close"] if "close".startswith(text) else []
+        return closing + tab_completion(self._clean(text, line), list(PAGE_EXTENSIONS),
+                                        CURRENT_OS, "page")
 
     def _complete_play(self, text, line, begidx, endidx) -> list[str]:
         return tab_completion(self._clean(text, line),

@@ -13,6 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 ASSETS_DIR = PROJECT_ROOT / "assets"
 IMAGES_DIR = ASSETS_DIR / "images"
 AUDIO_DIR = ASSETS_DIR / "audio"
+PAGES_DIR = ASSETS_DIR / "pages"
 COMBATANT_IMAGES_DIR = IMAGES_DIR / "combatants"
 COMBATANTS_DIR = PROJECT_ROOT / "combatants"
 LOGS_DIR = PROJECT_ROOT / "logs"

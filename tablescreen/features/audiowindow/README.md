@@ -1,6 +1,6 @@
 # Audiowindow
 
-The audiowindow feature is the original core of the project: it shows images on a window and plays music. It is the simplest feature and the one most sessions start with, so its commands have no prefix.
+The audiowindow feature is the original core of the project: it shows images on a window, plays music, and shows a timer and HTML pages for puzzles. It is the simplest feature and the one most sessions start with, so its commands have no prefix.
 
 ## Images
 
@@ -17,6 +17,21 @@ For timed puzzles, a timer can be shown in large digits in the middle of the win
 When a countdown reaches 0:00 it stops there, the digits turn red and blink, and the console says "The timer ran out.", also while it is hidden. It makes no sound. Adding time to it starts it again. Times go up to 99:59:59 and are shown as minutes:seconds, or hours:minutes:seconds from an hour on.
 
 The digits are white with a black outline so they stay readable on any image, and they grow and shrink with the window. They are drawn from the clock, not counted, so the timer keeps time exactly, also through pauses.
+
+## HTML pages
+
+For puzzles built as a web page (HTML with CSS and JavaScript), `html <file>` opens a page from `assets/pages` in a browser, fullscreen on the monitor the window is on, without an address bar or tabs. Players can click and type in it as on any web page. `html <folder>` opens the folder's `index.html`, so a page with its own images and scripts can sit in a folder of its own, and the `.html` may be left off: `html dobbelduel` opens `assets/pages/dobbelduel/index.html` or `assets/pages/dobbelduel.html`. A web address (`html https://example.org/puzzle`) works too. Tab completion helps with the names.
+
+`html close` closes the page, and the window underneath is visible again; closing the application closes it too. Opening another page replaces the one that is open. `html` on its own prints which page is open. The page can also be closed on the screen itself with Alt+F4.
+
+The page opens in Microsoft Edge or Google Chrome, whichever is found first, in a browser profile of its own, so a browser that is already open for other things is left alone. Another Chromium-based browser can be set with `browser` in the configuration:
+
+```toml
+[features.audiowindow]
+browser = "C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe"
+```
+
+Without Edge or Chrome the page opens in the default browser instead; it then has to be moved to the screen and made fullscreen with F11 by hand, and `html close` can't close it.
 
 ## Music
 
@@ -45,6 +60,8 @@ Audio is played through pygame-ce and does not depend on the windows; it keeps p
 | `timer hide` / `show`       | Off the screen (it keeps counting), or back on       |
 | `timer stop`                | Remove the timer                                     |
 | `timer`                     | Print the current time                               |
+| `html <file>`               | Open a page from `assets/pages`, fullscreen          |
+| `html close`                | Close the page                                       |
 | `fullscreen`                | Borderless fullscreen on the current monitor         |
 | `minimize`                  | Minimise the window                                  |
 | `restore`                   | Default size; reopens the window after it was closed |
@@ -57,3 +74,4 @@ Audio is played through pygame-ce and does not depend on the windows; it keeps p
 | `view.py`     | Draws an image, scaled to fit, and the timer over it      |
 | `timer.py`    | The timer's time: counting, pausing, adding; no drawing   |
 | `audio.py`    | Music playback and volume                                 |
+| `page.py`     | HTML pages: finding the file and starting the browser     |
