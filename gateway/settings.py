@@ -30,6 +30,7 @@ class Settings:
     cert_file: Path
     key_file: Path
     intros: Path = Path("intros")
+    http_port: int = 0              # plain HTTP beside HTTPS; 0 = off
 
     @property
     def secret_file(self) -> Path:
@@ -66,11 +67,16 @@ def parse(argv: Optional[Sequence[str]] = None,
                         help="certificate key file (default: <data>/key.pem)")
     parser.add_argument("--intros", default=env("INTROS", "intros"),
                         help="folder of character intros (default: intros)")
+    parser.add_argument("--http-port", type=int, default=int(env("HTTP_PORT", "0") or 0),
+                        help="ALSO serve plain, unencrypted HTTP on this port, for a device"
+                             " that can't accept the certificate (default 0 = off)")
     args = parser.parse_args(argv)
+    if args.http_port and args.http_port == args.port:
+        parser.error("--http-port must differ from --port")
     data = Path(args.data)
     return Settings(host=args.host, port=args.port,
                     bridge_host=args.bridge_host, bridge_port=args.bridge_port,
                     data=data,
                     cert_file=Path(args.cert) if args.cert else data / "cert.pem",
                     key_file=Path(args.key) if args.key else data / "key.pem",
-                    intros=Path(args.intros))
+                    intros=Path(args.intros), http_port=args.http_port)

@@ -13,7 +13,9 @@ web.py — The gateway's web side: the webapp's pages and its JSON API.
     POST /api/password              {current, new}
 
 A session is an HttpOnly, Secure, SameSite=Strict cookie, so scripts can't
-read it and other sites can't send it. POSTs to /api/ must be JSON, which a
+read it and other sites can't send it. Over plain HTTP (``--http-port``, an
+emergency fallback) it can't be Secure, so it has a name of its own: a
+browser won't let a plain page overwrite a Secure cookie of the same name. POSTs to /api/ must be JSON, which a
 plain HTML form on another site can't send either. A player still on their
 initial password can only change it (``must_change``); the WebSocket
 refuses them. A WebSocket opened by another site's page is refused too.
@@ -52,6 +54,7 @@ mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
 
 COOKIE = "tablescreen_session"
+COOKIE_PLAIN = "tablescreen_session_plain"      # over plain HTTP: not Secure
 FAIL_DELAY = 0.5                # seconds added to every failed password check
 MAX_ACTION_BYTES = 16 * 1024    # an action's JSON body
 MARKER = re.compile(r"^\[[+!i]\] ", re.MULTILINE)    # the console's [+]/[!]/[i]
@@ -141,7 +144,7 @@ def create_app(accounts: AccountStore, bridge: Any, *, throttle: Optional[Thrott
         if origin and urlsplit(origin).netloc != websocket.headers.get("host"):
             await websocket.close()             # before accepting: a 403
             return
-        token = websocket.cookies.get(COOKIE, "")
+        token = websocket.cookies.get(cookie_name(websocket), "")
         account = await asyncio.to_thread(accounts.session, token) if token else None
         await websocket.accept()
         if account is not None and account.must_change:
@@ -157,13 +160,19 @@ def create_app(accounts: AccountStore, bridge: Any, *, throttle: Optional[Thrott
 
     # ── Helpers ───────────────────────────────────────────────────────────
 
+    def encrypted(connection: Request | WebSocket) -> bool:
+        return connection.url.scheme in ("https", "wss")
+
+    def cookie_name(connection: Request | WebSocket) -> str:
+        return COOKIE if encrypted(connection) else COOKIE_PLAIN
+
     def current(request: Request) -> tuple[Optional[Account], str]:
-        token = request.cookies.get(COOKIE, "")
+        token = request.cookies.get(cookie_name(request), "")
         return (accounts.session(token) if token else None), token
 
-    def with_cookie(response: Response, token: str) -> Response:
-        response.set_cookie(COOKIE, token, max_age=SESSION_IDLE, path="/",
-                            httponly=True, secure=True, samesite="strict")
+    def with_cookie(response: Response, request: Request, token: str) -> Response:
+        response.set_cookie(cookie_name(request), token, max_age=SESSION_IDLE, path="/",
+                            httponly=True, secure=encrypted(request), samesite="strict")
         return response
 
     def error(status: int, message: str) -> JSONResponse:
@@ -199,11 +208,11 @@ def create_app(accounts: AccountStore, bridge: Any, *, throttle: Optional[Thrott
             response = JSONResponse({"user": None, "role": "guest", "character": None,
                                      "must_change": False, "app_connected": bridge.connected})
             if token:
-                response.delete_cookie(COOKIE, path="/")    # ended or unknown
+                response.delete_cookie(cookie_name(request), path="/")    # ended or unknown
             return response
         # The cookie's lifetime starts again, like the session's.
         return with_cookie(JSONResponse({**account.public(),
-                                         "app_connected": bridge.connected}), token)
+                                         "app_connected": bridge.connected}), request, token)
 
     @app.post("/api/login")
     async def login(request: Request) -> Response:
@@ -221,7 +230,7 @@ def create_app(accounts: AccountStore, bridge: Any, *, throttle: Optional[Thrott
         throttle.succeeded(name)
         token = accounts.new_session(account.user)
         log.info("%s logged in.", account.user)
-        return with_cookie(JSONResponse(account.public()), token)
+        return with_cookie(JSONResponse(account.public()), request, token)
 
     @app.post("/api/logout")
     async def logout(request: Request) -> Response:
@@ -232,7 +241,7 @@ def create_app(accounts: AccountStore, bridge: Any, *, throttle: Optional[Thrott
         if account:
             log.info("%s logged out.", account.user)
         response = JSONResponse({"ok": True})
-        response.delete_cookie(COOKIE, path="/")
+        response.delete_cookie(cookie_name(request), path="/")
         return response
 
     @app.post("/api/password")
