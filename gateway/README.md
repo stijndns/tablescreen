@@ -8,7 +8,7 @@ Setting it up and running it is described in [the setup guide](../docs/webapp_se
 
 | File | Contents |
 |---|---|
-| `__main__.py` | Start-up: checks for the certificate and the accounts, then runs uvicorn over HTTPS |
+| `__main__.py` | Start-up: checks for the certificate and the accounts, then runs uvicorn over HTTPS (and, with `--http-port`, a second one over plain HTTP) |
 | `settings.py` | Options, else `TABLESCREEN_GATEWAY_<OPTION>` environment variables, else defaults matching Tablescreen's |
 | `accounts.py` | `AccountStore`: accounts and sessions in SQLite, argon2 password hashes |
 | `throttle.py` | `Throttle` for wrong passwords, `RateLimit` for actions |
@@ -61,7 +61,8 @@ A tab shows the first view that loads: the webapp's own (`webapp/views/<feature>
 
 ## Security decisions
 
-- **HTTPS only**, with the self-signed certificate from `tools/make_cert.py`. There is deliberately no HSTS: with a self-signed certificate it would stop browsers from letting players accept the warning.
+- **HTTPS**, with the self-signed certificate from `tools/make_cert.py`. There is deliberately no HSTS: with a self-signed certificate it would stop browsers from letting players accept the warning.
+- **Plain HTTP only as an emergency fallback**, off unless `--http-port` (or `compose.http.yaml`) turns it on, for a device that can't accept the certificate, and with a warning in the log. It is a second uvicorn server on the same app; the bridge client and hub run once, in the HTTPS server's lifespan. Its session cookie can't be Secure, so it has its own name (`tablescreen_session_plain`): a browser won't let a plain page overwrite a Secure cookie of the same name, and neither scheme accepts the other's. The page opens `ws://` instead of `wss://` when it came over HTTP.
 - **Sessions:** a random token in an HttpOnly, Secure, SameSite=Strict cookie. Only its SHA-256 is stored. A session ends after 30 days unused; the cookie's lifetime is renewed with the session's.
 - **No cross-site requests:** POSTs to `/api/` must be JSON, which a form on another site can't send, and the cookie isn't sent cross-site anyway. A WebSocket from another site's page is refused.
 - **Passwords:** argon2. An unknown name costs as much time as a wrong password, every failure adds half a second, and 5 failures lock the name for a minute.

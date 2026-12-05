@@ -49,7 +49,9 @@ function remember(name) {
 
 function connect() {
   clearTimeout(retryTimer);
-  socket = new WebSocket(`wss://${location.host}/ws`);
+  // ws: only when the page itself came over plain HTTP (the emergency port).
+  const scheme = location.protocol === "http:" ? "ws" : "wss";
+  socket = new WebSocket(`${scheme}://${location.host}/ws`);
   socket.onopen = () => {
     retries = 0;
   };

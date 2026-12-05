@@ -195,6 +195,28 @@ Intros live in the `intros/` folder in the repository root, one folder per intro
 
 Clips are MP4 (H.264 video with AAC sound) or WebM. The loop's sound starts at the button's tap; the closing scenes and the finale play with their own sound. The gateway reads the intros when it starts, so restart it after adding one; its log lists them (`Intros: …`), or says why one was left out.
 
+## Plain HTTP, in an emergency
+
+If a device really can't accept the certificate, the gateway can also serve the webapp over plain HTTP, beside HTTPS. **Nothing on that port is encrypted:** anyone on the Wi-Fi who knows its password can read the logins sent that way and take over those sessions. Use it only for that device, only for one session, and not for the game master's account.
+
+1. Start the gateway with the extra compose file:
+
+   ```
+   docker compose -f compose.yaml -f compose.http.yaml up -d --build
+   ```
+
+   Its log warns `ALSO PLAIN HTTP, UNENCRYPTED`.
+2. The first time, the port needs a firewall rule like the one in step 4 (PowerShell, as administrator):
+
+   ```
+   New-NetFirewallRule -DisplayName "Tablescreen webapp (HTTP)" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private
+   ```
+
+3. That device opens `http://<the PC's address>:8080`. Everyone else keeps using `https://<the PC's address>:8443`.
+4. After the session, `docker compose down` as usual. The next `docker compose up -d --build` without the extra file is HTTPS only again.
+
+A login over HTTP is a session of its own, with its own cookie: it doesn't log the device out of HTTPS or the other way round. Once that player can use HTTPS again, it is wise to have them choose a new password there, since the old one crossed the network unencrypted. Another port: set `TABLESCREEN_HTTP_PORT` (for example `8081`) before starting the gateway. Without the container: `python -m gateway --http-port 8080`.
+
 ## Troubleshooting
 
 **A device can't reach the webapp** ("took too long to respond"), but the PC itself can:
@@ -222,7 +244,7 @@ Clips are MP4 (H.264 video with AAC sound) or WebM. The loop's sound starts at t
 
 ## How it is kept safe
 
-- **Encrypted:** everything between the devices and the gateway goes over HTTPS, logins included.
+- **Encrypted:** everything between the devices and the gateway goes over HTTPS, logins included, unless plain HTTP is switched on for an emergency (see above).
 - **Accounts:** passwords are stored as argon2 hashes, in the gateway only. Tablescreen hears just the account name, its role and its character.
 - **Sessions:** a session is a random token in a cookie that scripts can't read and other sites can't send; only the token's hash is stored.
 - **Abuse limits:** wrong passwords lock a name for a minute, and actions are rate-limited.
